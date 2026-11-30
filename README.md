@@ -6,12 +6,15 @@ TypeScript MCP SDK를 활용하여 Model Context Protocol (MCP) 서버를 빠르
 
 ```
 typescript-mcp-server-boilerplate/
+├── app/
+│   ├── api/mcp/route.ts  # HTTP MCP 엔드포인트 (/api/mcp)
+│   ├── layout.tsx
+│   └── page.tsx
 ├── src/
-│   └── index.ts          # MCP 서버 메인 진입점
-├── build/                # 컴파일된 JavaScript 파일 (빌드 후 생성)
-├── package.json          # 프로젝트 의존성 및 스크립트
-├── tsconfig.json         # TypeScript 설정
-└── README.md            # 프로젝트 문서
+│   └── register-server.ts # tool, resource, prompt 등록
+├── package.json
+├── tsconfig.json
+└── README.md
 ```
 
 ## 🚀 시작하기
@@ -19,40 +22,25 @@ typescript-mcp-server-boilerplate/
 ### 1. 의존성 설치
 
 ```bash
-npm install
+pnpm install
 ```
 
-### 2. 서버 이름 설정
-
-`src/index.ts` 파일에서 서버 이름을 수정하세요:
-
-```typescript
-const server = new McpServer({
-    name: 'typescript-mcp-server', // 여기를 원하는 서버 이름으로 변경
-    version: '1.0.0',
-    // 활성화 하고자 하는 기능 설정
-    capabilities: {
-        tools: {},
-        resources: {}
-    }
-})
-```
-
-> 💡 **팁**: 현재 보일러플레이트에는 이미 계산기와 인사 도구, 그리고 서버 정보 리소스가 예시로 구현되어 있습니다.
-
-### 3. 빌드
+### 2. 개발 서버 실행
 
 ```bash
-npm run build
+pnpm dev
 ```
 
-### 4. 실행
+서버는 `http://localhost:3000`에서 뜨고, MCP 엔드포인트는 `http://localhost:3000/api/mcp`입니다. 서버 이름과 버전은 [app/api/mcp/route.ts](app/api/mcp/route.ts)의 `serverInfo`에서 바꿉니다.
+
+### 3. 프로덕션 빌드
 
 ```bash
-node build/index.js
+pnpm build
+pnpm start
 ```
 
-빌드가 성공하면 `build/` 디렉토리에 컴파일된 JavaScript 파일이 생성되고, 서버가 MCP 클라이언트의 연결을 대기합니다.
+Vercel에 배포한 뒤에는 `https://<deployment>.vercel.app/api/mcp`로 접속합니다.
 
 ## 🛠️ 개발 가이드
 
@@ -227,96 +215,38 @@ server.resource(
 
 ## 📦 주요 의존성
 
-- **@modelcontextprotocol/sdk**: MCP 프로토콜 구현을 위한 공식 SDK
+- **next**: Vercel에 배포하는 App Router 앱
+- **mcp-handler**: Streamable HTTP MCP 핸들러
+- **@modelcontextprotocol/server**: MCP 서버 SDK
 - **zod**: TypeScript 우선 스키마 검증 라이브러리
-- **typescript**: TypeScript 컴파일러
 
 ## 🔧 스크립트
 
-- `npm run build`: TypeScript를 JavaScript로 컴파일하고 실행 권한 설정
+- `pnpm dev`: 개발 서버
+- `pnpm build`: Next.js 프로덕션 빌드
+- `pnpm start`: 프로덕션 서버
 
 ## 📋 사용 예시
 
 ### 완전한 서버 예시
 
 ```typescript
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { z } from 'zod'
+import { createMcpHandler } from 'mcp-handler'
 
-// 서버 생성
-const server = new McpServer({
-    name: 'my-mcp-server',
-    version: '1.0.0',
-    capabilities: {
-        tools: {},
-        resources: {}
-    }
-})
-
-// 간단한 인사 도구
-server.tool(
-    'greet',
-    {
-        name: z.string().describe('인사할 사람의 이름'),
-        language: z
-            .enum(['ko', 'en'])
-            .optional()
-            .default('ko')
-            .describe('인사 언어 (기본값: ko)')
-    },
-    async ({ name, language }) => {
-        const greeting =
-            language === 'ko' ? `안녕하세요, ${name}님!` : `Hello, ${name}!`
-
-        return {
-            content: [
-                {
-                    type: 'text',
-                    text: greeting
-                }
-            ]
+const handler = async (req: Request) =>
+    createMcpHandler(
+        (server) => {
+            // tool, resource, prompt 등록
+        },
+        {
+            serverInfo: {
+                name: 'my-mcp-server',
+                version: '1.0.0'
+            }
         }
-    }
-)
+    )(req)
 
-// 시스템 정보 리소스
-server.resource(
-    'system-info',
-    'system://info',
-    {
-        name: '시스템 정보',
-        description: '서버의 현재 상태 및 시스템 정보',
-        mimeType: 'application/json'
-    },
-    async () => {
-        const systemInfo = {
-            server: 'my-mcp-server',
-            version: '1.0.0',
-            timestamp: new Date().toISOString(),
-            uptime: process.uptime()
-        }
-
-        return {
-            contents: [
-                {
-                    uri: 'system://info',
-                    mimeType: 'application/json',
-                    text: JSON.stringify(systemInfo, null, 2)
-                }
-            ]
-        }
-    }
-)
-
-// 서버 시작
-async function main() {
-    const transport = new StdioServerTransport()
-    await server.connect(transport)
-    console.error('MCP 서버가 시작되었습니다')
-}
-
-main().catch(console.error)
+export { handler as GET, handler as POST }
 ```
 
 ## 🔧 Cursor MCP 연결
@@ -331,14 +261,17 @@ main().catch(console.error)
 {
     "mcpServers": {
         "typescript-mcp-server": {
-            "command": "node",
-            "args": ["/ABSOLUTE/PATH/TO/YOUR/PROJECT/build/index.js"]
+            "url": "http://localhost:3000/api/mcp",
+            "headers": {
+                "CLOUDFLARE_ACCOUNT_ID": "",
+                "CLOUDFLARE_API_TOKEN": ""
+            }
         }
     }
 }
 ```
 
-> **주의**: 절대 경로를 사용해야 합니다. `pwd` 명령어로 현재 경로를 확인하세요.
+`CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`에는 Cloudflare 계정 ID와 Workers AI API 토큰을 넣습니다. 이 값은 Git에 커밋하지 않습니다. 배포 후에는 `url`을 `https://<deployment>.vercel.app/api/mcp`로 바꿉니다. `generate_image`만 이 헤더가 필요하고, 나머지 tool은 헤더 없이 동작합니다.
 
 ### 테스트 명령어
 
